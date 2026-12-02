@@ -82,7 +82,7 @@ onBeforeUnmount(() => { disposed = true; request++; });
     <div class="content">
       <h1>My artworks</h1>
       <p v-if="error" class="error" role="alert">{{ error }} <button @click="loadMore">Retry</button></p>
-      <div v-if="!loading && !error && !recordings.length" class="empty"><h2>Your first artwork starts with a mark.</h2><p>No artworks created yet.</p><button class="practice" @click="emit('practice')">Start Daily Practice</button></div>
+      <div v-if="!loading && !error && !recordings.length" class="empty"><h2>Your first artwork starts with a mark.</h2><p>No artworks created yet.</p><button class="practice" @click="emit('practice')">Start Practicing</button></div>
       <div v-else class="archive">
         <nav aria-label="Saved artworks">
           <ol>

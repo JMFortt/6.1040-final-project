@@ -68,7 +68,7 @@ onBeforeUnmount(() => {
       <h1 id="hero-title" class="visually-hidden">Home</h1>
       <div class="practice-block">
         <p class="greeting">Welcome back, {{ username }}.</p>
-        <button class="practice" @click="emit('practice')">Start Daily Practice</button>
+        <button class="practice" @click="emit('practice')">Start Practicing</button>
       </div>
       <div class="side">
         <div class="streak" aria-labelledby="streak-title" role="group">

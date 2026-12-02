@@ -25,14 +25,14 @@ function practice() {
     <h2 id="welcome-title">Welcome to Redraw!</h2>
     <p>Redraw is a tool for artists to practice in a steady and structured way. It doesn't teach step by step or grade your artworks. Instead, it helps you build a habit and learn from others in the community.</p>
     <ol>
-      <li><strong>Start Daily Practice.</strong> Once you select a fundamental to practice (e.g. color, form), you're given a time limit to replicate a reference photo that exhibits that fundamental. After the time is up, you can save it to your private gallery.</li>
+      <li><strong>Start Practicing.</strong> Once you select a fundamental to practice (e.g. color, form), you're given a time limit to replicate a reference photo that exhibits that fundamental. After the time is up, you can save it to your private gallery.</li>
       <li><strong>Keep your weekly streak.</strong> Complete at least one artwork each week, Monday to Sunday (Eastern Time), to maintain your streak.</li>
       <li><strong>Share and learn.</strong> Share your saved artwork with the community and follow artists to see how they drew the same references using the timelapse viewer.</li>
     </ol>
     <p class="again">You can reopen this anytime with <strong>Help</strong> at the top of the page.</p>
     <div class="buttons">
       <button class="secondary" @click="emit('close')">Got it</button>
-      <button class="practice" @click="practice">Start Daily Practice</button>
+      <button class="practice" @click="practice">Start Practicing</button>
     </div>
   </dialog>
 </template>
