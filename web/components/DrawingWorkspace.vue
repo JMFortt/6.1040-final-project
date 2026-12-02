@@ -1277,6 +1277,8 @@ input[type="color"]::-webkit-color-swatch { border: 0; border-radius: 3px; }
 .submission-bar > div { display: flex; flex-wrap: wrap; gap: 8px; }
 .submission-bar button { min-height: 37.4px; padding: 7.65px 12px; border: 1px solid #cbd2c1; border-radius: 7px; background: white; color: var(--ink); font-size: 11px; }
 .submission-bar .submit { background: var(--accent); color: white; border-color: var(--accent); }
+.save-error { position: relative; z-index: 21; display: flex; gap: 16px; justify-content: space-between; align-items: center; margin: 8px 24px 0; padding: 10px 14px; background: #fff2dc; color: #754420; border: 1px solid #e2c7a2; border-radius: 6px; font-size: 12px; }
+.save-error button { border: 1px solid #b29d7e; padding: 5px 13px; color: inherit; border-radius: 4px; background: #fff9ef; }
 .save-status { display: flex; align-items: center; gap: 7px; font-size: 10px; color: var(--muted); }
 .status-label { display: grid; }
 .status-label > span { grid-area: 1 / 1; white-space: nowrap; }
@@ -1284,8 +1286,6 @@ input[type="color"]::-webkit-color-swatch { border: 0; border-radius: 3px; }
 .status-dot { width: 5px; height: 5px; border-radius: 50%; background: #6f8655; }
 .status-dot.waiting { background: #b49b47; }
 .status-dot.failed { background: #b14e3e; }
-.save-error { position: relative; z-index: 21; display: flex; gap: 16px; justify-content: space-between; align-items: center; margin: 8px 24px 0; padding: 10px 14px; background: #fff2dc; color: #754420; border: 1px solid #e2c7a2; border-radius: 6px; font-size: 12px; }
-.save-error button { border: 1px solid #b29d7e; padding: 5px 13px; color: inherit; border-radius: 4px; background: #fff9ef; }
 .studio-footer { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; padding: 0 24px; color: var(--muted); border-top: 1px solid var(--line); background: #fcfcf8; font-size: 10px; }
 @media (prefers-reduced-motion: reduce) { .panel-enter-active, .panel-leave-active, .curtain, .chooser-card, .chooser-shadow, .preview img { transition: none; animation: none; } }
 @media (max-width: 760px) { .zoom-control button { min-width: 44px; min-height: 44px; } .eyedropper { min-width: 44px; height: 44px; } }
