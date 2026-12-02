@@ -120,22 +120,23 @@ N/A
 
 ### Agenda: topics to be discussed with time allocated to each
 
-**3:15PM - 3:30PM**: ???
+**3:15PM - 3:30PM**: Review of progress for P5
 
-**3:30PM - 3:45PM**: ???
+**3:30PM - 3:45PM**: Task brainstorming for P6
 
-**3:45PM - 4:00PM**: ???
+**3:45PM - 4:00PM**: How does the final demo work?
 
 ### Progress report: how last week went, alignment to plan
 
-TODO
+Did some changes for the beta, mostly UI focused. Didn't make many changes over break.
 
 ### Design changes: what changes were made to the design since the last meeting
 
-TODO
+No major design changes.
+
 ### Issues: problems and issues to address, with a sentence or two explaining each
 
-TODO
+No current issues
 
 ### Plans & decisions (completed after): plans for next week and decisions made
 
