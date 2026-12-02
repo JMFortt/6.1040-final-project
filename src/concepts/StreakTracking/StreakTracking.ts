@@ -60,11 +60,12 @@ export class StreakTrackingConcept<User extends string> {
     if (!validPeriod(period)) throw new InvalidPeriod("The period is not valid.");
     await this.#ready();
     await this.users.updateOne({ user, lastActivePeriod: { $lt: period - 1 } } as never, { $set: { streakCount: 0 } });
-    return this._getStreak({ user });
+    const { streakCount } = await this._getStreak({ user });
+    return { streakCount };
   }
 
   async _getStreak({ user }: { user: User }) {
     const streak = await this.users.findOne({ user } as never);
-    return { streakCount: streak?.streakCount ?? 0 };
+    return { streakCount: streak?.streakCount ?? 0, lastActivePeriod: streak?.lastActivePeriod ?? -1 };
   }
 }

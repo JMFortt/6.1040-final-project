@@ -136,6 +136,9 @@ _picture(owner: Owner, index: Number) : one (found: Flag, image: String)
 _recordings(owner: Owner, after: Number) : one (recordings: Recordings)
   Returns the next page of owner's completed recordings after the given index, in order, with update counts and completion times.
 
+_saved(owner: Owner, after: Number) : many (index: Number, count: Number, createdAt: Number, key: String)
+  Returns the same page as _recordings, one row per recording, including the completion key the practice was recorded under.
+
 _recording(owner: Owner, index: Number, after: Number) : one (found: Flag, updates: History)
   Returns the next page of the strokes that were on the drawing when it was completed, after the given sequence, in order; found is false with no updates if the recording does not exist or its index is invalid.
 ```

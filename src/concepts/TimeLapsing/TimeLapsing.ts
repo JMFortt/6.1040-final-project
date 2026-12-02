@@ -244,11 +244,21 @@ export class TimeLapsingConcept<Owner extends string> {
     return { found: true, image: recording.image };
   }
 
-  async _recordings({ owner, after }: { owner: Owner; after: number }): Promise<{ recordings: { index: number; count: number; createdAt: number }[] }> {
+  async #completed(owner: Owner, after: number) {
     await this.#ready();
     const records = await this.events.find({ owner, kind: "completion", index: { $gt: cursor(after) } }).sort({ index: 1 }).limit(20).toArray();
-    return { recordings: records.filter((record) => record.kind === "completion")
-      .map(({ index, count, createdAt }) => ({ index, count, createdAt })) };
+    return records.filter((record) => record.kind === "completion")
+      .map(({ index, count, createdAt, key }) => ({ index, count, createdAt, key }));
+  }
+
+  async _recordings({ owner, after }: { owner: Owner; after: number }): Promise<{ recordings: { index: number; count: number; createdAt: number }[] }> {
+    const rows = await this.#completed(owner, after);
+    return { recordings: rows.map(({ index, count, createdAt }) => ({ index, count, createdAt })) };
+  }
+
+  /** The same page as _recordings, one row each, including the completion key a practice was recorded under. */
+  async _saved({ owner, after }: { owner: Owner; after: number }): Promise<{ index: number; count: number; createdAt: number; key: string }[]> {
+    return this.#completed(owner, after);
   }
 
   async _recording({ owner, index, after }: { owner: Owner; index: number; after: number }): Promise<{ found: boolean; updates: RecordedUpdate[] }> {

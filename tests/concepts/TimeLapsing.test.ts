@@ -61,6 +61,7 @@ describe("TimeLapsing", () => {
     now += 1000;
     await timed.complete(completion);
     expect(await timed._recordings({ owner: "maya", after: 0 })).toEqual({ recordings: [{ index: 1, count: 1, createdAt: 123456 }] });
+    expect(await timed._saved({ owner: "maya", after: 0 })).toEqual([{ index: 1, count: 1, createdAt: 123456, key: completion.key }]);
   });
 
   test("invalid recording indices never match stored recordings", async () => {

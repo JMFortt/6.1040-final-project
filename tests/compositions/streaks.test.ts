@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import { CANVAS_HEIGHT, CANVAS_WIDTH, RENDERER, type Stroke } from "../../src/drawing/stroke.ts";
+import { easternWeek } from "../../src/practice/week.ts";
 import { createApp, type RedrawApi } from "../app.ts";
 import { openTestDb, type TestDb } from "../test-db.ts";
 import { WEBP } from "../webp.ts";
@@ -32,30 +33,32 @@ describe("Weekly streaks", () => {
     const maya = browser();
     expect(await maya.streaks.current()).toEqual({ error: "UNAUTHORIZED" });
     await maya.auth.register({ username: "maya", password: "maya-password-123" });
-    expect(await maya.streaks.current()).toEqual({ streakCount: 0 });
+    expect(await maya.streaks.current()).toEqual({ streakCount: 0, lastActivePeriod: -1 });
 
     let sequence = await submitDrawing(maya, 1);
-    expect(await maya.streaks.current()).toEqual({ streakCount: 1 });
+    const firstWeek = easternWeek({ instant: now });
+    expect(await maya.streaks.current()).toEqual({ streakCount: 1, lastActivePeriod: firstWeek });
     sequence = await submitDrawing(maya, sequence);
-    expect(await maya.streaks.current()).toEqual({ streakCount: 1 });
+    expect(await maya.streaks.current()).toEqual({ streakCount: 1, lastActivePeriod: firstWeek });
 
     now = new Date("2026-11-30T04:30:00Z"); // Sunday 23:30 in New York, Monday in UTC: still the same week
     sequence = await submitDrawing(maya, sequence);
-    expect(await maya.streaks.current()).toEqual({ streakCount: 1 });
+    expect(await maya.streaks.current()).toEqual({ streakCount: 1, lastActivePeriod: firstWeek });
 
     now = new Date("2026-11-30T05:30:00Z"); // Monday 00:30 in New York: the next week
-    expect(await maya.streaks.current()).toEqual({ streakCount: 1 });
+    expect(await maya.streaks.current()).toEqual({ streakCount: 1, lastActivePeriod: firstWeek });
     sequence = await submitDrawing(maya, sequence);
-    expect(await maya.streaks.current()).toEqual({ streakCount: 2 });
+    const secondWeek = easternWeek({ instant: now });
+    expect(await maya.streaks.current()).toEqual({ streakCount: 2, lastActivePeriod: secondWeek });
 
     now = new Date(now.getTime() + 2 * WEEK); // a whole week missed
-    expect(await maya.streaks.current()).toEqual({ streakCount: 0 });
+    expect(await maya.streaks.current()).toEqual({ streakCount: 0, lastActivePeriod: secondWeek });
     await submitDrawing(maya, sequence);
-    expect(await maya.streaks.current()).toEqual({ streakCount: 1 });
+    expect(await maya.streaks.current()).toEqual({ streakCount: 1, lastActivePeriod: easternWeek({ instant: now }) });
 
     const ben = browser();
     await ben.auth.register({ username: "ben", password: "ben-password-123" });
-    expect(await ben.streaks.current()).toEqual({ streakCount: 0 });
+    expect(await ben.streaks.current()).toEqual({ streakCount: 0, lastActivePeriod: -1 });
     expect(await ben.streaks.current({ user: "maya" } as never)).toEqual({ error: "INVALID_REQUEST" });
   });
 });

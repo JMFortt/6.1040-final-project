@@ -15,7 +15,7 @@ const leaveTitle = "Finish saving this artwork before leaving.";
 
 <template>
   <header class="nav">
-    <button class="wordmark" aria-label="Redraw home" :disabled="locked" :title="locked ? leaveTitle : 'Redraw home'" @click="emit('navigate', 'home')">redraw<span>/</span></button>
+    <button class="wordmark" aria-label="Redraw home" :disabled="locked" :title="locked ? leaveTitle : 'Redraw home'" @click="emit('navigate', 'home')">redraw<svg class="pencil" viewBox="0 0 24 24" aria-hidden="true"><path d="m4 15 12-12 5 5L9 20l-7 2Z M13 6l5 5 M4 15l5 5 M3 19l2 2" /></svg></button>
     <nav aria-label="Main">
       <ul>
         <li v-for="page in pages" :key="page.id">
@@ -37,8 +37,8 @@ const leaveTitle = "Finish saving this artwork before leaving.";
 button { font: inherit; cursor: pointer; border: 1px solid #d5dcc7; border-radius: 8px; background: white; color: inherit; padding: 8px 14px; min-height: 40px; font-size: 13px; }
 button:disabled { cursor: not-allowed; opacity: 0.45; }
 button:focus-visible { outline: 2px solid #567b8a; outline-offset: 3px; }
-.wordmark { font-size: 25px; font-weight: 700; letter-spacing: -1px; background: none; border: 0; padding: 0; }
-.wordmark span { color: #929a77; }
+.wordmark { display: inline-flex; align-items: center; gap: 3px; font-family: Georgia, serif; font-size: 25px; font-weight: 400; letter-spacing: 0; background: none; border: 0; padding: 0; }
+.pencil { width: 0.82em; height: 0.82em; flex: none; fill: none; stroke: #929a77; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 ul { list-style: none; display: flex; gap: 4px; margin: 0; padding: 0; }
 .tab { border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; padding: 10px 12px; color: #70776e; font-size: 14px; white-space: nowrap; }
 .tab:hover { color: #27372d; }
