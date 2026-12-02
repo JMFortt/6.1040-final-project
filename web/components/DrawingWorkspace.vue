@@ -23,10 +23,11 @@ const label = (tag: string) => tag.slice(0, 1).toUpperCase() + tag.slice(1);
 /** One diagonal tile, drawn each frame at a fractional offset so the drift is not rounded to pixels. */
 const ICON_TILE_W = 240;
 const ICON_TILE_H = 220;
-const ICON_DRIFT_MS = 42000;
+/** One loop of the icon field. 1.25× the original 42s drift. */
+const ICON_DRIFT_MS = 33600;
 const iconTileUrl = `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="240" height="220" viewBox="0 0 240 220"><g fill="none" stroke="#3d4939" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><g transform="translate(22 18) scale(1.45)"><path d="m15 3 6 6-9 11-8 1 1-8Z M4 21l7-7 M15 3l-2 7 8-1"/><circle cx="12" cy="13" r="1.5"/></g><g transform="translate(142 18) scale(1.45)"><path d="M14 13 21 3c.5-1-1-2-2-1L9 10 M9 10l5 3-3 4-5-4Z M6 13c-4 1 0 6-4 8 8 1 10-3 9-4"/></g><g transform="translate(82 128) scale(1.45)"><path d="m4 15 12-12 5 5L9 20l-7 2Z M13 6l5 5 M4 15l5 5 M3 19l2 2"/></g><g transform="translate(202 128) scale(1.45)"><path d="m3 12 9-9a2 2 0 0 1 3 0l6 6a2 2 0 0 1 0 3l-8 8H9l-6-5a2 2 0 0 1 0-3Z M7 8l10 9 M12 21h10"/></g></g></svg>`)}`;
 
-const emit = defineEmits<{ timelapses: []; busy: [locked: boolean] }>();
+const emit = defineEmits<{ timelapses: []; busy: [locked: boolean]; settled: [] }>();
 const { me } = useSession();
 const { rows: coverageRows, loading: coverageLoading, error: coverageError, load: loadCoverage } = useCoverage();
 if (heldSave && heldSave.owner !== (me.value?.username ?? "")) heldSave = null;
@@ -47,6 +48,8 @@ const previewLoading = ref(false);
 /** The curtain's first appearance after a visit is the finished frame. Later shows in the same visit animate. */
 const curtainPhase = ref<"hidden" | "shown" | "entering" | "leaving">("hidden");
 const curtainInstant = ref(false);
+/** Hides the editor until the first visit knows whether the picker or the canvas is showing. */
+const curtainCover = ref(!restoredSave);
 const iconField = ref<HTMLCanvasElement>();
 let iconFrame = 0;
 let iconTile: HTMLCanvasElement | null = null;
@@ -752,12 +755,16 @@ watch([sessionChecked, practicing, overlay], () => {
   const show = pickerOpen.value;
   if (!curtainDecided) {
     curtainDecided = true;
+    curtainInstant.value = true;
+    curtainCover.value = false;
     if (show) {
-      curtainInstant.value = true;
       curtainPhase.value = "shown";
       applyDefaultFundamental(true);
-      void nextTick(() => requestAnimationFrame(() => { curtainInstant.value = false; }));
-    }
+    } else curtainPhase.value = "hidden";
+    void nextTick(() => requestAnimationFrame(() => {
+      curtainInstant.value = false;
+      emit("settled");
+    }));
     return;
   }
   if (show) {
@@ -983,7 +990,7 @@ onBeforeUnmount(() => {
 
 <template>
   <main class="studio">
-    <div class="sheet" :class="{ shielded: curtainPhase !== 'hidden', frozen: !!overlay }">
+    <div class="sheet" :class="{ shielded: curtainPhase !== 'hidden', buried: curtainCover || curtainPhase === 'shown', frozen: !!overlay }">
     <aside class="tools-panel" :class="{ locked }" aria-label="Drawing tools">
       <div class="history-actions" role="group" aria-label="Undo and redo">
         <button type="button" class="history" title="Undo (Ctrl+Z)" :disabled="locked || !canUndo || !ready || drawing || finishing || restoring || panning" @click="reviseHistory('undo')">
@@ -1137,6 +1144,7 @@ onBeforeUnmount(() => {
 .studio { --ink: #27372d; --muted: #70776e; --line: #dfe2d8; --accent: #465a3d; position: relative; display: flex; flex-direction: column; flex: 1; min-height: 0; overflow: hidden; color: var(--ink); background: #f8f9f4; font-family: "Avenir Next", Avenir, "Segoe UI", sans-serif; font-size: 13px; }
 .sheet { display: grid; grid-template: minmax(0, 1fr) 38px / 248px minmax(0, 1fr); flex: 1; min-height: 0; }
 .sheet.shielded, .sheet.frozen { pointer-events: none; user-select: none; }
+.sheet.buried { visibility: hidden; }
 .tools-panel.locked { opacity: .45; }
 .canvas-stage.locked .drawing-canvas { cursor: default; }
 .clock { position: fixed; z-index: 30; top: 74px; left: 50%; transform: translateX(-50%); margin: 0; padding: 8px 18px; background: #fcfcf8; border: 1px solid var(--line); border-radius: 999px; font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: .04em; pointer-events: none; }
@@ -1192,7 +1200,7 @@ onBeforeUnmount(() => {
 .fundamental-menu button[aria-selected="true"] { background: #e9eddf; }
 .preview { display: grid; width: 100%; min-width: 0; aspect-ratio: 16 / 10; flex: none; overflow: hidden; border-radius: 12px; background: #e7eee4; color: var(--muted); text-align: center; }
 .preview > * { grid-area: 1 / 1; width: 100%; height: 100%; min-width: 0; min-height: 0; margin: 0; }
-.preview img { object-fit: contain; object-position: center; opacity: 0; background: #e7eee4; }
+.preview img { object-fit: contain; object-position: center; opacity: 0; background: #e7eee4; transform: scale(1.05); }
 .preview img.settled:not(.front) { opacity: 1; }
 .preview img.front { z-index: 1; animation: preview-in 0.25s ease both; }
 @keyframes preview-in { from { opacity: 0; } to { opacity: 1; } }

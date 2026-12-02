@@ -17,9 +17,9 @@ describe("StreakTracking", () => {
     expect(await streaks.engage({ user: "maya", period: 12 })).toEqual({ streakCount: 1 });
     expect(await streaks.engage({ user: "maya", period: 13 })).toEqual({ streakCount: 2 });
     expect(await streaks.expire({ user: "maya", period: 14 })).toEqual({ streakCount: 2 });
-    expect(await streaks._getStreak({ user: "maya" })).toEqual({ streakCount: 2 });
+    expect(await streaks._getStreak({ user: "maya" })).toEqual({ streakCount: 2, lastActivePeriod: 13 });
     expect(await streaks.expire({ user: "maya", period: 15 })).toEqual({ streakCount: 0 });
-    expect(await streaks._getStreak({ user: "maya" })).toEqual({ streakCount: 0 });
+    expect(await streaks._getStreak({ user: "maya" })).toEqual({ streakCount: 0, lastActivePeriod: 13 });
     expect(await streaks.engage({ user: "maya", period: 15 })).toEqual({ streakCount: 1 });
   });
 
@@ -32,11 +32,11 @@ describe("StreakTracking", () => {
   test("keeps users separate and answers 0 for a user who never engaged", async () => {
     await streaks.engage({ user: "maya", period: 1 });
     await streaks.engage({ user: "maya", period: 2 });
-    expect(await streaks._getStreak({ user: "ben" })).toEqual({ streakCount: 0 });
+    expect(await streaks._getStreak({ user: "ben" })).toEqual({ streakCount: 0, lastActivePeriod: -1 });
     expect(await streaks.expire({ user: "ben", period: 2 })).toEqual({ streakCount: 0 });
-    expect(await streaks._getStreak({ user: "ben" })).toEqual({ streakCount: 0 });
+    expect(await streaks._getStreak({ user: "ben" })).toEqual({ streakCount: 0, lastActivePeriod: -1 });
     expect(await streaks.engage({ user: "ben", period: 2 })).toEqual({ streakCount: 1 });
-    expect(await streaks._getStreak({ user: "maya" })).toEqual({ streakCount: 2 });
+    expect(await streaks._getStreak({ user: "maya" })).toEqual({ streakCount: 2, lastActivePeriod: 2 });
   });
 
   test("refuses invalid and stale periods without changing the streak", async () => {
@@ -46,7 +46,7 @@ describe("StreakTracking", () => {
     }
     await streaks.engage({ user: "maya", period: 5 });
     await expect(streaks.engage({ user: "maya", period: 4 })).rejects.toBeInstanceOf(StalePeriod);
-    expect(await streaks._getStreak({ user: "maya" })).toEqual({ streakCount: 1 });
+    expect(await streaks._getStreak({ user: "maya" })).toEqual({ streakCount: 1, lastActivePeriod: 5 });
   });
 
   test("concurrent engagements in the same period count once", async () => {

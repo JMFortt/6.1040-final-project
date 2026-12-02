@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref } from "vue";
+import { easternWeek, easternWeekDeadline } from "../../src/practice/week.ts";
 import { api } from "../client.ts";
 import CommunityFeed from "./CommunityFeed.vue";
 import CoverageCard from "./CoverageCard.vue";
@@ -8,8 +9,30 @@ defineProps<{ username: string }>();
 const emit = defineEmits<{ practice: []; timelapses: []; artists: [] }>();
 
 const streak = ref<number | null>(null);
+const lastActivePeriod = ref<number | null>(null);
 const streakError = ref("");
+const now = ref(Date.now());
 let disposed = false;
+
+/** Days, then hours, then minutes. A remaining minute is never shown as zero. */
+function remainingLabel(ms: number) {
+  const minute = 60_000;
+  const hour = 60 * minute;
+  const day = 24 * hour;
+  const unit = (count: number, name: string) => `${count} ${name}${count === 1 ? "" : "s"}`;
+  if (ms >= day) return unit(Math.ceil(ms / day), "day");
+  if (ms >= hour) return unit(Math.ceil(ms / hour), "hour");
+  return unit(Math.max(1, Math.ceil(ms / minute)), "minute");
+}
+
+const hint = computed(() => {
+  if (streak.value === null || lastActivePeriod.value === null) return "";
+  const instant = now.value;
+  const amount = remainingLabel(Math.max(0, easternWeekDeadline({ instant }) - instant));
+  return lastActivePeriod.value === easternWeek({ instant })
+    ? `Nice job practicing! Check back in ${amount} to continue your streak.`
+    : `Practice within the next ${amount} to keep it going!`;
+});
 
 async function loadStreak() {
   streakError.value = "";
@@ -18,13 +41,25 @@ async function loadStreak() {
     if (disposed) return;
     if ("error" in result) throw new Error(result.error === "UNAUTHORIZED" ? "Your session ended. Sign in again." : "Could not load your streak.");
     streak.value = result.streakCount;
+    lastActivePeriod.value = result.lastActivePeriod;
   } catch (cause) {
     if (!disposed) streakError.value = cause instanceof Error ? cause.message : "Could not load your streak.";
   }
 }
 
-onMounted(loadStreak);
-onBeforeUnmount(() => { disposed = true; });
+function tick() { now.value = Date.now(); }
+function onVisible() { if (document.visibilityState === "visible") tick(); }
+let timer = 0;
+onMounted(() => {
+  void loadStreak();
+  timer = window.setInterval(tick, 10_000);
+  document.addEventListener("visibilitychange", onVisible);
+});
+onBeforeUnmount(() => {
+  disposed = true;
+  window.clearInterval(timer);
+  document.removeEventListener("visibilitychange", onVisible);
+});
 </script>
 
 <template>
@@ -41,7 +76,10 @@ onBeforeUnmount(() => { disposed = true; });
           <p v-if="streakError" class="error" role="alert">{{ streakError }} <button class="retry" @click="loadStreak">Retry</button></p>
           <template v-else>
             <p class="count" aria-live="polite"><strong :class="{ pending: streak === null }">{{ streak ?? 0 }}</strong> <span class="unit">{{ streak === 1 ? "week" : "weeks" }}</span></p>
-            <p class="hint">{{ streak === 0 ? "Submit an artwork this week to start one." : "Submit an artwork this week to keep it going." }}</p>
+            <p class="hint">
+              <span class="hint-sizer" aria-hidden="true">Nice job practicing! Check back in 59 minutes to continue your streak.</span>
+              <span :class="{ pending: !hint }">{{ hint }}</span>
+            </p>
           </template>
         </div>
         <CoverageCard />
@@ -73,7 +111,9 @@ button:focus-visible { outline: 2px solid #567b8a; outline-offset: 3px; }
 .count strong.pending { visibility: hidden; }
 .unit { display: inline-block; }
 .unit::before { content: "weeks"; display: block; height: 0; overflow: hidden; visibility: hidden; }
-.hint { margin: 0; max-width: 24ch; min-height: 4.5em; justify-self: center; color: #70776e; font-size: 12px; line-height: 1.5; }
+.hint { display: grid; margin: 0; max-width: 24ch; justify-self: center; color: #70776e; font-size: 12px; line-height: 1.5; }
+.hint > span { grid-area: 1 / 1; }
+.hint-sizer, .hint .pending { visibility: hidden; }
 .error { margin: 0; color: #88492d; font-size: 13px; }
 .retry { padding: 6px 12px; font-size: 12px; }
 .below { max-width: 680px; margin: auto; padding: 32px 28px 64px; border-top: 1px solid #dfe2d8; }

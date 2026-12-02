@@ -64,6 +64,6 @@ expire(user: User, period: Number) : returns (streakCount: Number)
 ## Queries
 
 ```queries
-_getStreak(user: User) : one (streakCount: Number)
-  Returns the user's streakCount, or 0 when user is not in Users.
+_getStreak(user: User) : one (streakCount: Number, lastActivePeriod: Number)
+  Returns the user's streakCount and the period of their latest engagement. When user is not in Users, streakCount is 0 and lastActivePeriod is -1.
 ```

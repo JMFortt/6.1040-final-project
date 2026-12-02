@@ -486,6 +486,7 @@ export type RedrawWire = {
       "session": Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["Sessioning"]["use"]>[0], ["session"]>>;
     };
     output: {
+      "lastActivePeriod": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["StreakTracking"]["_getStreak"]>>>, ["lastActivePeriod"]>>;
       "streakCount": Jsonify<AtPath<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["StreakTracking"]["expire"]>>, ["streakCount"]>>;
     };
     error: { error: AppWideError | "INVALID_INPUT" | "INVALID_PERIOD" | "NOT_SIGNED_IN" };
@@ -906,6 +907,7 @@ export type RedrawWireHttp = {
   "/streaks/current": {
     input: Record<string, never>;
     output: {
+      "lastActivePeriod": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["StreakTracking"]["_getStreak"]>>>, ["lastActivePeriod"]>>;
       "streakCount": Jsonify<AtPath<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["StreakTracking"]["expire"]>>, ["streakCount"]>>;
     };
     error: { error: HttpAppWideError | "INTERNAL_ERROR" | "INVALID_REQUEST" | "UNAUTHORIZED" };

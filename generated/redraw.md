@@ -257,7 +257,7 @@ Defined in [StreakTracking](../design/concepts/StreakTracking.md), line 1.
 
 #### Queries
 
-- `_getStreak(user: User) : one (streakCount: Number)`
+- `_getStreak(user: User) : one (streakCount: Number, lastActivePeriod: Number)`
 
 #### Instances
 
@@ -1254,9 +1254,10 @@ Authored path: `practice.streaks.Current`.
 ```reaction
 when StreakTracking.expire (period: week, user, streakCount), asked by practice.streaks.Current#2
 where
+  StreakTracking._getStreak (user) has (lastActivePeriod)
   earlier, RequestBoundary.request (path: "/streaks/current", requestId, session)
 then
-  RequestBoundary.respond (requestId, streakCount)
+  RequestBoundary.respond (lastActivePeriod, requestId, streakCount)
 ```
 
 ### practice.streaks.SubmitEngagesStreak
