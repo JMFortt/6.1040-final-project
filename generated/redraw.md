@@ -41,6 +41,7 @@ Defined in [CoverageTracking](../design/concepts/CoverageTracking.md), line 1.
 
 #### Queries
 
+- `_label(artist: Artist, key: String) : optional (fundamental: Fundamental)`
 - `_coverage(artist: Artist, fundamentals: Set<Fundamental>) : many (fundamental: Fundamental, count: Number)`
 
 #### Instances
@@ -296,6 +297,7 @@ Defined in [TimeLapsing](../design/concepts/TimeLapsing.md), line 1.
 - `_history(owner: Owner, after: Number) : one (start: Number, tip: Number, updates: History, redo: Number)`
 - `_picture(owner: Owner, index: Number) : one (found: Flag, image: String)`
 - `_recordings(owner: Owner, after: Number) : one (recordings: Recordings)`
+- `_saved(owner: Owner, after: Number) : many (index: Number, count: Number, createdAt: Number, key: String)`
 - `_recording(owner: Owner, index: Number, after: Number) : one (found: Flag, updates: History)`
 
 #### Instances
@@ -412,6 +414,23 @@ Former "the people (follower) follows" — inputs (follower); bindings (followee
       form a record of
         since
         username
+```
+
+### the recordings of (owner) after (after)
+
+Authored path: `drawing.canvas.TimelapsePage`.
+- Covered by [Persistent canvas](../design/compositions/drawing/canvas.md), line 24.
+
+```former
+Former "the recordings of (owner) after (after)" — inputs (owner, after); bindings (index, count, createdAt, key, fundamental); promises exactly one record — forms:
+  a record of
+    recordings: each TimeLapsing._saved (after, owner) has (count, createdAt, index, key)
+      where whether CoverageTracking._label (artist: owner, key) has (fundamental)
+      form a record of
+        count
+        createdAt
+        fundamental
+        index
 ```
 
 ## Reactions
@@ -659,9 +678,8 @@ Authored path: `drawing.canvas.Timelapses`.
 when Sessioning.use (session, subject: owner), asked by drawing.canvas.Timelapses
 where
   earlier, RequestBoundary.request (after, path: "/canvas/timelapses", requestId, session)
-  TimeLapsing._recordings (after, owner) has (recordings)
 then
-  RequestBoundary.respond (recordings, requestId)
+  RequestBoundary.respond (page: former "the recordings of (owner) after (after)" with (after, owner), requestId)
 ```
 
 ### drawing.canvas.Undo

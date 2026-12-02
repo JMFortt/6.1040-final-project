@@ -171,11 +171,18 @@ export type RedrawWire = {
   };
   "/canvas/timelapses": {
     input: {
-      "after": Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["TimeLapsing"]["_recordings"]>[0], ["after"]>>;
+      "after": Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["TimeLapsing"]["_saved"]>[0], ["after"]>>;
       "session": Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["Sessioning"]["use"]>[0], ["session"]>>;
     };
     output: {
-      "recordings": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["TimeLapsing"]["_recordings"]>>>, ["recordings"]>>;
+      "page": {
+        "recordings": ({
+          "count": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["TimeLapsing"]["_saved"]>>>, ["count"]>>;
+          "createdAt": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["TimeLapsing"]["_saved"]>>>, ["createdAt"]>>;
+          "fundamental": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["CoverageTracking"]["_label"]>>>, ["fundamental"]>> | null;
+          "index": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["TimeLapsing"]["_saved"]>>>, ["index"]>>;
+        })[];
+      };
     };
     error: { error: AppWideError | "INVALID_INPUT" | "NOT_SIGNED_IN" };
   };
@@ -629,10 +636,17 @@ export type RedrawWireHttp = {
   };
   "/canvas/timelapses": {
     input: {
-      "after": Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["TimeLapsing"]["_recordings"]>[0], ["after"]>>;
+      "after": Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["TimeLapsing"]["_saved"]>[0], ["after"]>>;
     };
     output: {
-      "recordings": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["TimeLapsing"]["_recordings"]>>>, ["recordings"]>>;
+      "page": {
+        "recordings": ({
+          "count": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["TimeLapsing"]["_saved"]>>>, ["count"]>>;
+          "createdAt": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["TimeLapsing"]["_saved"]>>>, ["createdAt"]>>;
+          "fundamental": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["CoverageTracking"]["_label"]>>>, ["fundamental"]>> | null;
+          "index": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["TimeLapsing"]["_saved"]>>>, ["index"]>>;
+        })[];
+      };
     };
     error: { error: HttpAppWideError | "INVALID_REQUEST" | "UNAUTHORIZED" };
   };

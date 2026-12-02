@@ -91,7 +91,7 @@ function closeWelcome() {
 
 <template>
   <template v-if="me && !returningFromCommons">
-    <div class="app" :class="{ draw: screen === 'draw' }">
+    <div class="app" :class="{ draw: screen === 'draw', timelapses: screen === 'timelapses' }">
       <AppNav :current="screen" :username="me.username" :locked="drawBusy" :references="references" @navigate="screen = $event" @help="welcomeOpen = true" @sign-out="leave" />
       <div class="stage">
         <DrawingWorkspace v-if="screen === 'draw'" :key="me.username" @timelapses="screen = 'timelapses'" @busy="drawBusy = $event" @settled="settleDraw" />
@@ -118,9 +118,9 @@ function closeWelcome() {
 </template>
 
 <style scoped>
-.app.draw { display: flex; flex-direction: column; height: 100dvh; overflow: hidden; }
+.app.draw, .app.timelapses { display: flex; flex-direction: column; height: 100dvh; overflow: hidden; }
 .stage { isolation: isolate; }
-.app.draw .stage { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.app.draw .stage, .app.timelapses .stage { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 .veil { position: fixed; z-index: 40; inset: 0; background: #f3f5ee; opacity: 0; pointer-events: none; transition: opacity 0.2s ease; }
 .veil.shown { opacity: 1; transition: none; }
 @media (prefers-reduced-motion: reduce) { .veil { display: none; } }

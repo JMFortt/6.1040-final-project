@@ -3,7 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import type { Stroke } from "../../src/drawing/stroke.ts";
 import { StrokeRenderer } from "../drawing/renderer.ts";
 
-const props = withDefaults(defineProps<{ strokes: readonly Stroke[]; index: number; loading?: boolean }>(), { loading: false });
+const props = withDefaults(defineProps<{ strokes: readonly Stroke[]; index: number; loading?: boolean; title?: string }>(), { loading: false, title: "" });
 const canvas = ref<HTMLCanvasElement>();
 const playing = ref(false);
 const preparing = ref(true);
@@ -559,9 +559,9 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <section class="player" :aria-label="`Timelapse ${index} playback`">
+  <section class="player" :aria-label="title ? `${title} playback` : `Timelapse ${index} playback`">
     <div class="sheet">
-      <canvas ref="canvas" :aria-label="`Timelapse of artwork ${index}`" />
+      <canvas ref="canvas" :aria-label="title ? `Timelapse of ${title}` : `Timelapse of artwork ${index}`" />
       <p v-if="loading || preparing" class="loading" role="status">Loading strokes…</p>
     </div>
     <p v-if="failure" role="alert">{{ failure }}</p>

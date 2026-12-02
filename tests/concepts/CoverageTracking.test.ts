@@ -37,6 +37,14 @@ describe("CoverageTracking", () => {
     expect(await coverage._coverage({ artist: "maya", fundamentals: ["lighting", "lighting"] })).toEqual([{ fundamental: "lighting", count: 1 }]);
   });
 
+  test("labels a practice by its recorded fundamental and stays silent otherwise", async () => {
+    await coverage.record({ artist: "maya", key: "drawing-1", fundamentals: ["perspective", "lighting"] });
+    expect(await coverage._label({ artist: "maya", key: "drawing-1" })).toEqual([{ fundamental: "lighting" }]);
+    expect(await coverage._label({ artist: "maya", key: "missing" })).toEqual([]);
+    expect(await coverage._label({ artist: "ben", key: "drawing-1" })).toEqual([]);
+    expect(await coverage._label({ artist: "maya", key: "" })).toEqual([]);
+  });
+
   test("refuses an empty practice and a key reused with different fundamentals", async () => {
     await expect(coverage.record({ artist: "maya", key: "a", fundamentals: [] })).rejects.toBeInstanceOf(NoFundamentals);
     await coverage.record({ artist: "maya", key: "a", fundamentals: ["lighting"] });
