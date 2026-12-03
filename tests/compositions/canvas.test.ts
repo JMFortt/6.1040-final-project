@@ -46,11 +46,11 @@ describe("Canvas", () => {
     await maya.auth.login({ username: "maya", password: "maya-password-123" });
     const list = await maya.canvas.timelapses({ after: 0 });
     if ("error" in list) throw new Error(list.error);
-    expect(list.recordings.map(r => [r.index, r.count])).toEqual([[1, 2], [2, 1]]);
+    expect(list.page.recordings.map(r => [r.index, r.count, r.fundamental])).toEqual([[1, 2, null], [2, 1, null]]);
     expect(await maya.canvas.history({ after: 0 })).toEqual({ start: 5, tip: 5, updates: [], redo: 0 });
     const ben = browser();
     await ben.auth.register({ username: "ben", password: "ben-password-123" });
-    expect(await ben.canvas.timelapses({ after: 0 })).toEqual({ recordings: [] });
+    expect(await ben.canvas.timelapses({ after: 0 })).toEqual({ page: { recordings: [] } });
     expect(await ben.canvas.timelapse({ index: 1, after: 0 })).toEqual({ found: false, updates: [] });
     expect(await ben.canvas.timelapse({ index: 1, after: 0, owner: "maya" } as never)).toEqual({ error: "INVALID_REQUEST" });
     expect(await ben.canvas.submit({ ...submission, owner: "maya" } as never)).toEqual({ error: "INVALID_REQUEST" });

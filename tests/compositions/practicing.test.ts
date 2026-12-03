@@ -55,6 +55,6 @@ describe("Drawing session", () => {
     await maya.canvas.stroke({ key: crypto.randomUUID(), sequence: 1, timestamp: 2, change: JSON.stringify(stroke) });
     expect(await maya.canvas.submit({ key: crypto.randomUUID(), sequence: 2, image: WEBP })).toMatchObject({ index: 1 });
     expect(await maya.practice.current()).toMatchObject({ practicing: false });
-    expect(await maya.canvas.timelapses({ after: 0 })).toMatchObject({ recordings: [{ index: 1 }] });
+    expect(await maya.canvas.timelapses({ after: 0 })).toMatchObject({ page: { recordings: [{ index: 1, fundamental: "lighting" }] } });
   });
 });

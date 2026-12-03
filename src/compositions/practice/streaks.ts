@@ -23,12 +23,13 @@ const SubmitEngagesStreak = reaction(({ owner, instant, week }) =>
     .then(StreakTracking.engage({ user: owner, period: week })),
 );
 
-/** The signed-in user's streak as of this week. */
-const Current = endpoint("/streaks/current", ({ session, user, instant, week, streakCount }) => receive({ session })
+/** The signed-in user's streak as of this week, including the period of their latest engagement. */
+const Current = endpoint("/streaks/current", ({ session, user, instant, week, streakCount, lastActivePeriod }) => receive({ session })
   .then(Sessioning.use({ session }).responds({ subject: user }))
   .then(where(now(instant), compute(computations.easternWeek, { instant }, week))
-    .then(StreakTracking.expire({ user, period: week }).responds({ streakCount }))
-    .then(respond({ streakCount }))),
+    .then(StreakTracking.expire({ user, period: week }).responds({ streakCount })))
+  .then(where(StreakTracking._getStreak({ user }).is({ lastActivePeriod }))
+    .then(respond({ streakCount, lastActivePeriod }))),
 { validators: { input: currentInput } });
 
 export const composition = { SubmitEngagesStreak, Current };

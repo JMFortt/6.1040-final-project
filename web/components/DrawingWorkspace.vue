@@ -20,10 +20,16 @@ const PRACTICE_MS = 25 * 60 * 1000;
 const EARLY_SAVE_MS = 60 * 1000;
 const FUNDAMENTALS = ["anatomy", "perspective", "color", "lighting", "form"] as const;
 const label = (tag: string) => tag.slice(0, 1).toUpperCase() + tag.slice(1);
+/** One diagonal tile, drawn each frame at a fractional offset so the drift is not rounded to pixels. */
+const ICON_TILE_W = 240;
+const ICON_TILE_H = 220;
+/** One loop of the icon field. 1.25× the original 42s drift. */
+const ICON_DRIFT_MS = 33600;
+const iconTileUrl = `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="240" height="220" viewBox="0 0 240 220"><g fill="none" stroke="#3d4939" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><g transform="translate(22 18) scale(1.45)"><path d="m15 3 6 6-9 11-8 1 1-8Z M4 21l7-7 M15 3l-2 7 8-1"/><circle cx="12" cy="13" r="1.5"/></g><g transform="translate(142 18) scale(1.45)"><path d="M14 13 21 3c.5-1-1-2-2-1L9 10 M9 10l5 3-3 4-5-4Z M6 13c-4 1 0 6-4 8 8 1 10-3 9-4"/></g><g transform="translate(82 128) scale(1.45)"><path d="m4 15 12-12 5 5L9 20l-7 2Z M13 6l5 5 M4 15l5 5 M3 19l2 2"/></g><g transform="translate(202 128) scale(1.45)"><path d="m3 12 9-9a2 2 0 0 1 3 0l6 6a2 2 0 0 1 0 3l-8 8H9l-6-5a2 2 0 0 1 0-3Z M7 8l10 9 M12 21h10"/></g></g></svg>`)}`;
 
-const emit = defineEmits<{ timelapses: []; busy: [locked: boolean] }>();
+const emit = defineEmits<{ timelapses: []; busy: [locked: boolean]; settled: [] }>();
 const { me } = useSession();
-const { rows: coverageRows, load: loadCoverage } = useCoverage();
+const { rows: coverageRows, loading: coverageLoading, error: coverageError, load: loadCoverage } = useCoverage();
 if (heldSave && heldSave.owner !== (me.value?.username ?? "")) heldSave = null;
 const restoredSave = heldSave;
 const practicing = ref(false);
@@ -33,6 +39,28 @@ const sessionChecked = ref(false);
 const sessionError = ref("");
 const choosing = ref("");
 const chooseError = ref("");
+type Fundamental = (typeof FUNDAMENTALS)[number];
+type ReferencePreview = { source: string; credit: string } | { missing: true } | { failed: true };
+const selectedFundamental = ref<Fundamental | "">("");
+const fundamentalMenu = ref(false);
+const previews = ref<Partial<Record<Fundamental, ReferencePreview>>>({});
+const previewLoading = ref(false);
+/** The curtain's first appearance after a visit is the finished frame. Later shows in the same visit animate. */
+const curtainPhase = ref<"hidden" | "shown" | "entering" | "leaving">("hidden");
+const curtainInstant = ref(false);
+/** Hides the editor until the first visit knows whether the picker or the canvas is showing. */
+const curtainCover = ref(!restoredSave);
+const iconField = ref<HTMLCanvasElement>();
+let iconFrame = 0;
+let iconTile: HTMLCanvasElement | null = null;
+let iconTileScale = 0;
+const iconImage = new Image();
+iconImage.src = iconTileUrl;
+let curtainDecided = false;
+let curtainTicket = 0;
+let curtainTimer = 0;
+let fundamentalChosen = false;
+let previewTicket = 0;
 const reference = ref<{ source: string; credit: string } | null>(null);
 const startedAt = ref(0);
 const ticking = ref(Date.now());
@@ -492,15 +520,296 @@ function applySession(result: { practicing: boolean; source: string; credit: str
   startedAt.value = result.practicing && result.started ? result.startedAt : 0;
 }
 
-function practiceCount(fundamental: string): string {
-  const row = coverageRows.value.find((entry) => entry.fundamental === fundamental);
-  return row ? String(row.count) : "";
+const pickerOpen = computed(() => sessionChecked.value && !practicing.value && overlay.value !== "saved");
+const selectedPreview = computed(() => selectedFundamental.value ? previews.value[selectedFundamental.value] : undefined);
+/** Two stacked photos. The hidden one loads the next file, then becomes the one on screen, so the frame never goes blank. */
+const frames = ref([{ src: "", credit: "" }, { src: "", credit: "" }]);
+const front = ref(0);
+const decoded = ref([false, false]);
+/** Opaque only after its fade has finished, so a photo cannot appear early. */
+const settled = ref([false, false]);
+const previewNote = ref<"loading" | "missing" | "failed">("loading");
+
+function bringForward(index: number) {
+  if (front.value !== index) settled.value[front.value] = decoded.value[front.value];
+  decoded.value[index] = true;
+  settled.value[index] = motionReduced();
+  front.value = index;
+  previewNote.value = "loading";
 }
 
-function practiceLabel(fundamental: string): string {
-  const name = choosing.value === fundamental ? "Starting" : label(fundamental);
-  const count = practiceCount(fundamental);
-  return count === "" ? name : `${name}, practiced ${count} ${count === "1" ? "time" : "times"}`;
+function showFrame(index: number, event?: Event) {
+  const frame = frames.value[index];
+  const image = event?.target instanceof HTMLImageElement ? event.target : undefined;
+  const wanted = selectedPreview.value;
+  if (!frame?.src || !image?.naturalWidth || !wanted || !("source" in wanted) || frame.src !== wanted.source) return;
+  if (decoded.value[index] && front.value === index) return;
+  bringForward(index);
+}
+
+function finishFade(index: number, event: AnimationEvent) {
+  if (!event.animationName.includes("preview-in") || front.value !== index) return;
+  settled.value[index] = true;
+}
+
+watch(selectedPreview, (preview) => {
+  if (!preview) {
+    if (!frames.value[front.value]?.src) previewNote.value = "loading";
+    return;
+  }
+  if (!("source" in preview)) {
+    previewNote.value = "missing" in preview ? "missing" : "failed";
+    return;
+  }
+  if (frames.value[front.value]?.src === preview.source) {
+    previewNote.value = "loading";
+    return;
+  }
+  const back = 1 - front.value;
+  if (frames.value[back]?.src === preview.source) {
+    previewNote.value = "loading";
+    if (decoded.value[back]) bringForward(back);
+    return;
+  }
+  decoded.value[back] = false;
+  frames.value[back] = { src: preview.source, credit: preview.credit };
+  void nextTick(() => {
+    const image = [...document.querySelectorAll<HTMLImageElement>(".preview img")].find((element) => element.currentSrc.includes(preview.source));
+    if (image?.complete && image.naturalWidth) showFrame(back, { target: image } as Event);
+  });
+});
+const canStart = computed(() => {
+  if (!pickerOpen.value || !sessionReady.value || !selectedFundamental.value || choosing.value !== "") return false;
+  const preview = selectedPreview.value;
+  return !preview || "source" in preview;
+});
+
+function countOf(fundamental: string) {
+  return coverageRows.value.find((entry) => entry.fundamental === fundamental)?.count ?? 0;
+}
+
+/** Rasterize the icons once. Sliding that bitmap by a fraction of a pixel is filtered; redrawing the SVG each frame gets rounded to whole pixels. */
+function iconBitmap(dpr: number) {
+  if (iconTile && iconTileScale === dpr) return iconTile;
+  const tile = document.createElement("canvas");
+  tile.width = Math.max(1, Math.round(ICON_TILE_W * dpr));
+  tile.height = Math.max(1, Math.round(ICON_TILE_H * dpr));
+  const context = tile.getContext("2d");
+  if (!context) return null;
+  context.imageSmoothingEnabled = true;
+  context.imageSmoothingQuality = "high";
+  context.setTransform(dpr, 0, 0, dpr, 0, 0);
+  context.drawImage(iconImage, 0, 0, ICON_TILE_W, ICON_TILE_H);
+  iconTile = tile;
+  iconTileScale = dpr;
+  return tile;
+}
+
+/** Paint the tile at a fractional origin. The canvas itself stays still, so the browser cannot snap the motion to whole pixels. */
+function drawIconField(field: HTMLCanvasElement, now: number) {
+  const width = field.clientWidth;
+  const height = field.clientHeight;
+  if (!width || !height || !iconImage.naturalWidth) return;
+  const dpr = window.devicePixelRatio || 1;
+  const tile = iconBitmap(dpr);
+  if (!tile) return;
+  const pixelW = Math.max(1, Math.round(width * dpr));
+  const pixelH = Math.max(1, Math.round(height * dpr));
+  if (field.width !== pixelW || field.height !== pixelH) {
+    field.width = pixelW;
+    field.height = pixelH;
+  }
+  const context = field.getContext("2d");
+  if (!context) return;
+  context.setTransform(1, 0, 0, 1, 0, 0);
+  context.imageSmoothingEnabled = true;
+  context.imageSmoothingQuality = "high";
+  context.clearRect(0, 0, pixelW, pixelH);
+  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const shift = reduce ? 0 : (now % ICON_DRIFT_MS) / ICON_DRIFT_MS;
+  const x0 = -(shift * tile.width);
+  const y0 = shift * tile.height;
+  for (let y = y0 - tile.height; y < pixelH; y += tile.height) {
+    for (let x = x0 - tile.width; x < pixelW; x += tile.width) context.drawImage(tile, x, y);
+  }
+}
+
+function startIconLoop(field: HTMLCanvasElement) {
+  cancelAnimationFrame(iconFrame);
+  const step = (now: number) => {
+    if (disposed || iconField.value !== field) return;
+    drawIconField(field, now);
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (document.visibilityState === "hidden") return;
+    iconFrame = requestAnimationFrame(step);
+  };
+  const begin = () => { if (iconField.value === field) step(performance.now()); };
+  if (iconImage.complete && iconImage.naturalWidth) begin();
+  else iconImage.addEventListener("load", begin, { once: true });
+}
+
+watch(iconField, (field) => {
+  cancelAnimationFrame(iconFrame);
+  if (field) startIconLoop(field);
+});
+
+function selectFundamental(fundamental: Fundamental) {
+  selectedFundamental.value = fundamental;
+  fundamentalMenu.value = false;
+}
+
+function toggleFundamentalMenu() {
+  if (!sessionReady.value || choosing.value !== "" || !selectedFundamental.value) return;
+  fundamentalMenu.value = !fundamentalMenu.value;
+}
+
+/** Least practiced fundamental, with ties shuffled so the same name is not always first. */
+function pickLeastPracticed() {
+  const counts = FUNDAMENTALS.map((item) => coverageRows.value.find((row) => row.fundamental === item)?.count ?? 0);
+  const least = Math.min(...counts);
+  const tied = FUNDAMENTALS.filter((_, index) => counts[index] === least);
+  for (let index = tied.length - 1; index > 0; index -= 1) {
+    const swap = Math.floor(Math.random() * (index + 1));
+    const current = tied[index]!;
+    tied[index] = tied[swap]!;
+    tied[swap] = current;
+  }
+  selectedFundamental.value = tied[0]!;
+}
+
+function applyDefaultFundamental(force = false) {
+  if (fundamentalChosen && !force) return;
+  if (coverageLoading.value) return;
+  if (!coverageRows.value.length && !coverageError.value) return;
+  pickLeastPracticed();
+  fundamentalChosen = true;
+}
+
+function motionReduced() {
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
+function leaveCurtain() {
+  const ticket = ++curtainTicket;
+  window.clearTimeout(curtainTimer);
+  if (motionReduced()) {
+    curtainPhase.value = "hidden";
+    return;
+  }
+  curtainPhase.value = "leaving";
+  curtainTimer = window.setTimeout(() => {
+    if (ticket === curtainTicket && curtainPhase.value === "leaving") curtainPhase.value = "hidden";
+  }, 700);
+}
+
+async function bringCurtainIn() {
+  const ticket = ++curtainTicket;
+  window.clearTimeout(curtainTimer);
+  if (motionReduced()) {
+    curtainInstant.value = true;
+    curtainPhase.value = "shown";
+    await nextTick();
+    curtainInstant.value = false;
+    return;
+  }
+  curtainPhase.value = "entering";
+  await nextTick();
+  requestAnimationFrame(() => {
+    requestAnimationFrame(() => {
+      if (ticket !== curtainTicket || curtainPhase.value !== "entering") return;
+      curtainPhase.value = "shown";
+    });
+  });
+}
+
+function finishCurtainNow() {
+  curtainTicket += 1;
+  window.clearTimeout(curtainTimer);
+  if (curtainPhase.value === "leaving") curtainPhase.value = "hidden";
+  else if (curtainPhase.value === "entering") {
+    curtainInstant.value = true;
+    curtainPhase.value = "shown";
+    requestAnimationFrame(() => { curtainInstant.value = false; });
+  }
+}
+
+function onCurtainEnd(event: TransitionEvent) {
+  if (event.target !== event.currentTarget || event.propertyName !== "transform") return;
+  if (curtainPhase.value === "leaving") {
+    window.clearTimeout(curtainTimer);
+    curtainPhase.value = "hidden";
+  }
+}
+
+function onPageHidden() {
+  if (document.visibilityState === "hidden") {
+    finishCurtainNow();
+    cancelAnimationFrame(iconFrame);
+    return;
+  }
+  if (iconField.value) startIconLoop(iconField.value);
+}
+
+watch([sessionChecked, practicing, overlay], () => {
+  if (!sessionChecked.value) return;
+  const show = pickerOpen.value;
+  if (!curtainDecided) {
+    curtainDecided = true;
+    curtainInstant.value = true;
+    curtainCover.value = false;
+    if (show) {
+      curtainPhase.value = "shown";
+      applyDefaultFundamental(true);
+    } else curtainPhase.value = "hidden";
+    void nextTick(() => requestAnimationFrame(() => {
+      curtainInstant.value = false;
+      emit("settled");
+    }));
+    return;
+  }
+  if (show) {
+    if (curtainPhase.value === "shown" || curtainPhase.value === "entering") return;
+    fundamentalChosen = false;
+    applyDefaultFundamental(true);
+    void bringCurtainIn();
+    return;
+  }
+  if (curtainPhase.value === "hidden" || curtainPhase.value === "leaving") return;
+  leaveCurtain();
+});
+
+watch(coverageLoading, (loading) => {
+  if (!loading && pickerOpen.value) applyDefaultFundamental(false);
+});
+
+watch(selectedFundamental, (fundamental) => {
+  if (fundamental && pickerOpen.value) void loadPreview(fundamental);
+});
+
+async function loadPreview(fundamental: Fundamental) {
+  if (previews.value[fundamental]) {
+    previewLoading.value = false;
+    return;
+  }
+  const ticket = ++previewTicket;
+  previewLoading.value = true;
+  try {
+    const result = await api.references.request({ fundamental });
+    if (disposed) return;
+    const preview: ReferencePreview = "error" in result || !result.found || !result.source
+      ? "error" in result ? { failed: true } : { missing: true }
+      : { source: result.source, credit: result.credit };
+    previews.value = { ...previews.value, [fundamental]: preview };
+  } catch {
+    if (!disposed) previews.value = { ...previews.value, [fundamental]: { failed: true } };
+  } finally {
+    if (!disposed && ticket === previewTicket) previewLoading.value = false;
+  }
+}
+
+async function startSession() {
+  if (!canStart.value || !selectedFundamental.value) return;
+  await choose(selectedFundamental.value);
 }
 
 async function loadSession() {
@@ -652,6 +961,7 @@ onMounted(async () => {
   window.addEventListener("pointerup", captureStroke, { capture: true });
   window.addEventListener("pointercancel", captureStroke, { capture: true });
   window.addEventListener("keydown", keydown);
+  document.addEventListener("visibilitychange", onPageHidden);
   clockTimer = window.setInterval(() => { ticking.value = Date.now(); }, 200);
   const loaded = await storage.load();
   if (!disposed) ready.value = loaded;
@@ -660,6 +970,10 @@ onMounted(async () => {
 
 onBeforeUnmount(() => {
   disposed = true;
+  curtainTicket += 1;
+  cancelAnimationFrame(iconFrame);
+  window.clearTimeout(curtainTimer);
+  document.removeEventListener("visibilitychange", onPageHidden);
   if (clockTimer !== undefined) window.clearInterval(clockTimer);
   resize?.disconnect();
   document.documentElement.style.touchAction = "";
@@ -676,7 +990,7 @@ onBeforeUnmount(() => {
 
 <template>
   <main class="studio">
-    <div class="sheet" :class="{ veiled: sessionChecked && !practicing && !overlay, frozen: !!overlay }">
+    <div class="sheet" :class="{ shielded: curtainPhase !== 'hidden', buried: curtainCover || curtainPhase === 'shown', frozen: !!overlay }">
     <aside class="tools-panel" :class="{ locked }" aria-label="Drawing tools">
       <div class="history-actions" role="group" aria-label="Undo and redo">
         <button type="button" class="history" title="Undo (Ctrl+Z)" :disabled="locked || !canUndo || !ready || drawing || finishing || restoring || panning" @click="reviseHistory('undo')">
@@ -757,28 +1071,51 @@ onBeforeUnmount(() => {
     </footer>
     </div>
     <p v-if="practicing" class="clock" :class="{ done: locked }" role="timer" aria-label="Time remaining">{{ clockLabel }}</p>
-    <Transition name="panel">
-      <section v-if="sessionChecked && !practicing && overlay !== 'saved'" class="chooser" :aria-busy="!sessionReady && !sessionError" aria-labelledby="practice-choice-title">
+    <div v-if="curtainPhase !== 'hidden'" class="curtain" :class="[curtainPhase, { instant: curtainInstant }]" @transitionend="onCurtainEnd" @click="fundamentalMenu = false">
+      <canvas ref="iconField" class="curtain-icons" aria-hidden="true"></canvas>
+      <section v-if="pickerOpen || curtainPhase === 'leaving'" class="chooser" :aria-busy="!sessionReady && !sessionError" aria-labelledby="practice-choice-title">
+        <div class="chooser-frame">
+        <div class="chooser-shadow" aria-hidden="true"></div>
         <div class="chooser-card">
-          <h2 id="practice-choice-title">Choose a fundamental</h2>
-          <p>Today's reference for that fundamental is shown beside the canvas. The 25-minute timer starts when you make the first stroke.</p>
-          <div class="choices">
-            <button v-for="item in FUNDAMENTALS" :key="item" type="button" :disabled="!sessionReady || choosing !== ''" :aria-label="practiceLabel(item)" @click="choose(item)">
-              <span>{{ choosing === item ? "Starting…" : label(item) }}</span>
-              <span class="practice-count">{{ practiceCount(item) }}</span>
+          <h2 id="practice-choice-title">Select a fundamental to practice</h2>
+          <div class="fundamental">
+            <button type="button" class="fundamental-button" aria-haspopup="listbox" :aria-expanded="fundamentalMenu" aria-labelledby="practice-choice-title" :disabled="!sessionReady || choosing !== '' || !selectedFundamental" @click.stop="toggleFundamentalMenu">
+              <template v-if="selectedFundamental">
+                <span class="fundamental-name">{{ label(selectedFundamental) }}</span>
+                <span class="practice-stat">practiced <strong>{{ countOf(selectedFundamental) }}</strong> time(s)</span>
+              </template>
+              <span v-else>Loading fundamentals…</span>
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 6.2 8 10.4l4.5-4.2" /></svg>
             </button>
+            <ul v-if="fundamentalMenu" class="fundamental-menu" role="listbox" aria-labelledby="practice-choice-title">
+              <li v-for="item in FUNDAMENTALS" :key="item" role="presentation">
+                <button type="button" role="option" :aria-selected="item === selectedFundamental" @mousedown.prevent @click.stop="selectFundamental(item)">
+                  <span class="fundamental-name">{{ label(item) }}</span>
+                  <span class="practice-stat">practiced <strong>{{ countOf(item) }}</strong> time(s)</span>
+                </button>
+              </li>
+            </ul>
+          </div>
+          <div class="preview">
+            <img v-if="frames[0].src" :src="frames[0].src" :alt="frames[0].credit || 'Today\'s reference'" :class="{ settled: settled[0], front: front === 0 }" decoding="sync" @load="showFrame(0, $event)" @animationend="finishFade(0, $event)" />
+            <img v-if="frames[1].src" :src="frames[1].src" :alt="frames[1].credit || 'Today\'s reference'" :class="{ settled: settled[1], front: front === 1 }" decoding="sync" @load="showFrame(1, $event)" @animationend="finishFade(1, $event)" />
+            <p v-if="previewNote === 'missing'">No reference is available for that fundamental today.</p>
+            <p v-else-if="previewNote === 'failed'">Could not load today's reference.</p>
+            <p v-else-if="!frames[front].src">Loading today's reference…</p>
           </div>
           <p v-if="sessionError" class="error" role="alert">{{ sessionError }}</p>
           <button v-if="sessionError" type="button" @click="loadSession">Retry</button>
           <p v-if="chooseError" class="error" role="alert">{{ chooseError }}</p>
+          <button class="start" type="button" :disabled="!canStart" @click="startSession">{{ choosing ? "Starting…" : "Start Drawing Session" }}</button>
+        </div>
         </div>
       </section>
-    </Transition>
+    </div>
     <Transition name="panel" mode="out-in" @after-enter="onPromptEntered">
       <div v-if="overlay" :key="overlay" class="scrim">
         <section class="prompt" :class="overlay" role="dialog" aria-modal="true" aria-labelledby="prompt-title">
           <h2 id="prompt-title">{{ promptTitle }}</h2>
-          <p v-if="overlay === 'early'">You still have {{ earlyTimeLabel }} left to keep drawing. You can't edit a drawing after you save it.</p>
+          <p v-if="overlay === 'early'">You still have {{ earlyTimeLabel }} left to continue drawing. You can't edit a drawing after you save it.</p>
           <p v-else-if="overlay === 'saved'">Nice job! You can publish it for others or keep it private.</p>
           <img v-if="thumbnail" class="thumb" :src="thumbnail" alt="Your artwork" />
           <div v-else class="thumb placeholder" role="img" aria-label="Your artwork"></div>
@@ -789,7 +1126,7 @@ onBeforeUnmount(() => {
               <button type="button" class="danger" :disabled="discarding" @click="confirmDiscard">{{ discarding ? "Discarding…" : "Discard" }}</button>
             </template>
             <template v-else-if="overlay === 'early'">
-              <button type="button" data-prompt="keep" :disabled="submitting || committing" @click="keepDrawing">Keep Drawing</button>
+              <button type="button" data-prompt="keep" :disabled="submitting || committing" @click="keepDrawing">Continue Drawing</button>
               <button type="button" class="primary" :disabled="submitting || committing" @click="confirmEarly">{{ submitting || committing ? "Saving…" : "Yes, I'm done" }}</button>
             </template>
             <template v-else>
@@ -804,10 +1141,10 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.studio { --ink: #27372d; --muted: #70776e; --line: #dfe2d8; --accent: #465a3d; position: relative; display: flex; flex-direction: column; flex: 1; min-height: 0; color: var(--ink); background: #f8f9f4; font-family: "Avenir Next", Avenir, "Segoe UI", sans-serif; font-size: 13px; }
+.studio { --ink: #27372d; --muted: #70776e; --line: #dfe2d8; --accent: #465a3d; position: relative; display: flex; flex-direction: column; flex: 1; min-height: 0; overflow: hidden; color: var(--ink); background: #f8f9f4; font-family: "Avenir Next", Avenir, "Segoe UI", sans-serif; font-size: 13px; }
 .sheet { display: grid; grid-template: minmax(0, 1fr) 38px / 248px minmax(0, 1fr); flex: 1; min-height: 0; }
-.sheet.veiled, .sheet.frozen { pointer-events: none; user-select: none; }
-.sheet.veiled { filter: blur(7px); }
+.sheet.shielded, .sheet.frozen { pointer-events: none; user-select: none; }
+.sheet.buried { visibility: hidden; }
 .tools-panel.locked { opacity: .45; }
 .canvas-stage.locked .drawing-canvas { cursor: default; }
 .clock { position: fixed; z-index: 30; top: 74px; left: 50%; transform: translateX(-50%); margin: 0; padding: 8px 18px; background: #fcfcf8; border: 1px solid var(--line); border-radius: 999px; font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: .04em; pointer-events: none; }
@@ -834,15 +1171,43 @@ onBeforeUnmount(() => {
 .prompt-actions .danger:focus-visible { outline: 2px solid #a14b42; outline-offset: 3px; }
 .panel-enter-active, .panel-leave-active { transition: opacity 0.24s ease; }
 .panel-enter-from, .panel-leave-to { opacity: 0; }
-.chooser { position: absolute; inset: 0; z-index: 7; display: grid; place-items: center; padding: 24px; }
-.chooser-card { width: min(100%, 420px); display: flex; flex-direction: column; gap: 14px; padding: 28px; background: white; border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 12px 40px rgba(39, 55, 45, 0.12); }
-.chooser-card h2 { margin: 0; font-size: 1.35rem; }
+.curtain { position: absolute; inset: 0; z-index: 32; overflow: hidden; background: #485443; transform: translate3d(0, 0, 0); transition: transform 0.48s cubic-bezier(.22, .7, .3, 1); }
+.curtain.entering, .curtain.instant { transition: none; }
+.curtain.entering, .curtain.leaving { transform: translate3d(0, -100%, 0); }
+.curtain.leaving { transition-timing-function: cubic-bezier(.5, 0, .85, .2); }
+.curtain-icons { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; display: block; }
+.chooser { position: relative; z-index: 1; height: 100%; display: grid; grid-template-columns: minmax(0, min(100%, 600px)); justify-content: center; align-items: center; padding: 28px; overflow: auto; overflow-anchor: none; scrollbar-gutter: stable; }
+.chooser-frame { position: relative; width: 100%; min-width: 0; }
+.chooser-shadow { position: absolute; inset: 0; border-radius: 16px; box-shadow: 0 12px 40px rgba(39, 55, 45, 0.16); opacity: 1; transition: opacity 0.45s ease; pointer-events: none; }
+.curtain.shown .chooser-shadow { opacity: 0; }
+.curtain.instant .chooser-shadow { transition: none; }
+.chooser-card { width: 100%; min-width: 0; display: flex; flex-direction: column; gap: 16px; padding: 32px; background: white; border: 1px solid var(--line); border-radius: 16px; transition: opacity 0.16s ease; }
+.curtain.leaving .chooser-card { opacity: 0; }
+.chooser-card h2 { margin: 0; font-size: 1.7rem; line-height: 1.25; }
 .chooser-card p { margin: 0; color: var(--muted); line-height: 1.45; }
 .chooser-card .error { color: #8a3d3d; }
-.choices { display: grid; gap: 8px; }
-.choices button { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; text-align: left; padding: 10px 14px; border: 1px solid #d5dcc7; border-radius: 8px; background: white; color: var(--ink); }
-.practice-count { min-width: 2ch; text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); }
-.choices button:hover:not(:disabled) { background: #f0f2e9; }
+.fundamental { position: relative; z-index: 2; }
+.fundamental-button, .fundamental-menu button { display: flex; align-items: center; gap: 12px; }
+.fundamental-button { width: 100%; min-width: 0; min-height: 48px; justify-content: flex-start; padding: 10px 14px; border: 1px solid #d5dcc7; border-radius: 8px; background: white; color: var(--ink); font-size: 16px; text-align: left; appearance: none; }
+.fundamental-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.practice-stat { flex: none; margin-left: auto; color: #9aa193; font-size: 14px; font-weight: 500; white-space: nowrap; }
+.practice-stat strong { font-weight: 700; }
+.fundamental-button svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.fundamental-button[aria-expanded="true"] svg { transform: rotate(180deg); }
+.fundamental-menu { position: absolute; z-index: 3; left: 0; right: 0; top: calc(100% + 6px); margin: 0; padding: 6px; list-style: none; background: white; border: 1px solid #d5dcc7; border-radius: 8px; box-shadow: 0 10px 28px rgba(39, 55, 45, 0.16); }
+.fundamental-menu button { width: 100%; min-height: 44px; padding: 8px 10px; border: 0; border-radius: 6px; background: transparent; color: var(--ink); font-size: 16px; text-align: left; appearance: none; }
+.fundamental-menu button:hover { background: #f0f2e9; }
+.fundamental-menu button[aria-selected="true"] { background: #e9eddf; }
+.preview { display: grid; width: 100%; min-width: 0; aspect-ratio: 16 / 10; flex: none; overflow: hidden; border-radius: 12px; background: #e7eee4; color: var(--muted); text-align: center; }
+.preview > * { grid-area: 1 / 1; width: 100%; height: 100%; min-width: 0; min-height: 0; margin: 0; }
+.preview img { object-fit: contain; object-position: center; opacity: 0; background: #e7eee4; transform: scale(1.05); }
+.preview img.settled:not(.front) { opacity: 1; }
+.preview img.front { z-index: 1; animation: preview-in 0.25s ease both; }
+@keyframes preview-in { from { opacity: 0; } to { opacity: 1; } }
+.preview p { display: flex; align-items: center; justify-content: center; padding: 16px; }
+.chooser-card .start { width: 100%; min-height: 56px; margin-top: 4px; padding: 14px 18px; border: 1px solid var(--accent); border-radius: 10px; background: var(--accent); color: white; font-size: 18px; font-weight: 600; appearance: none; }
+.chooser-card .start:hover:not(:disabled) { background: #3c4e34; border-color: #3c4e34; }
+.chooser-card .start:active:not(:disabled) { background: #314029; border-color: #314029; }
 button, select, input { font: inherit; }
 button, select { cursor: pointer; }
 button:disabled { cursor: not-allowed; opacity: .45; }
@@ -912,6 +1277,8 @@ input[type="color"]::-webkit-color-swatch { border: 0; border-radius: 3px; }
 .submission-bar > div { display: flex; flex-wrap: wrap; gap: 8px; }
 .submission-bar button { min-height: 37.4px; padding: 7.65px 12px; border: 1px solid #cbd2c1; border-radius: 7px; background: white; color: var(--ink); font-size: 11px; }
 .submission-bar .submit { background: var(--accent); color: white; border-color: var(--accent); }
+.save-error { position: relative; z-index: 21; display: flex; gap: 16px; justify-content: space-between; align-items: center; margin: 8px 24px 0; padding: 10px 14px; background: #fff2dc; color: #754420; border: 1px solid #e2c7a2; border-radius: 6px; font-size: 12px; }
+.save-error button { border: 1px solid #b29d7e; padding: 5px 13px; color: inherit; border-radius: 4px; background: #fff9ef; }
 .save-status { display: flex; align-items: center; gap: 7px; font-size: 10px; color: var(--muted); }
 .status-label { display: grid; }
 .status-label > span { grid-area: 1 / 1; white-space: nowrap; }
@@ -919,10 +1286,8 @@ input[type="color"]::-webkit-color-swatch { border: 0; border-radius: 3px; }
 .status-dot { width: 5px; height: 5px; border-radius: 50%; background: #6f8655; }
 .status-dot.waiting { background: #b49b47; }
 .status-dot.failed { background: #b14e3e; }
-.save-error { position: relative; z-index: 21; display: flex; gap: 16px; justify-content: space-between; align-items: center; margin: 8px 24px 0; padding: 10px 14px; background: #fff2dc; color: #754420; border: 1px solid #e2c7a2; border-radius: 6px; font-size: 12px; }
-.save-error button { border: 1px solid #b29d7e; padding: 5px 13px; color: inherit; border-radius: 4px; background: #fff9ef; }
 .studio-footer { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; padding: 0 24px; color: var(--muted); border-top: 1px solid var(--line); background: #fcfcf8; font-size: 10px; }
-@media (prefers-reduced-motion: reduce) { .panel-enter-active, .panel-leave-active { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .panel-enter-active, .panel-leave-active, .curtain, .chooser-card, .chooser-shadow, .preview img { transition: none; animation: none; } }
 @media (max-width: 760px) { .zoom-control button { min-width: 44px; min-height: 44px; } .eyedropper { min-width: 44px; height: 44px; } }
 @media (max-height: 780px) and (min-width: 761px) { .tool { padding-top: 6.23px; padding-bottom: 6.23px; } .settings { margin-top: 17px; padding-top: 18px; padding-bottom: 18px; } }
 @media (max-width: 1000px) { .sheet { grid-template-columns: 218px minmax(0, 1fr); } .tools-panel { padding-left: 14px; padding-right: 14px; } .tool { gap: 8px; padding-left: 7px; padding-right: 7px; } .canvas-toolbar { padding-right: 16px; } }

@@ -1,10 +1,10 @@
 import { endpoint, receive, respond, type EndpointValidator } from "@mit-sdg/sync-engine/boundary";
-import { where } from "@mit-sdg/sync-engine/language";
+import { each, form, former, where, whether } from "@mit-sdg/sync-engine/language";
 import { concepts } from "../../concepts.ts";
 import { webp } from "../../drawing/picture.ts";
 import { parseStroke } from "../../drawing/stroke.ts";
 
-const { Sessioning, TimeLapsing } = concepts;
+const { CoverageTracking, Sessioning, TimeLapsing } = concepts;
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 const session = (value: unknown) => value === null || typeof value === "string";
 
@@ -79,9 +79,18 @@ const Picture = endpoint("/canvas/picture", ({ session, owner, index, found, ima
   .then(where(TimeLapsing._picture({ owner, index }).is({ found, image })).then(respond({ found, image }))),
 { validators: { input: pictureInput } });
 
-const Timelapses = endpoint("/canvas/timelapses", ({ session, owner, after, recordings }) => receive({ session, after })
+/** One page of saved recordings. fundamental is null when the recording has no practice. */
+const TimelapsePage = former("the recordings of (owner) after (after)", ({ owner, after }, { index, count, createdAt, key, fundamental }) =>
+  form({
+    recordings: each(TimeLapsing._saved({ owner, after }).is({ index, count, createdAt, key }))
+      .where(whether(CoverageTracking._label({ artist: owner, key }).is({ fundamental })))
+      .form({ index, count, createdAt, fundamental }),
+  }),
+);
+
+const Timelapses = endpoint("/canvas/timelapses", ({ session, owner, after }) => receive({ session, after })
   .then(Sessioning.use({ session }).responds({ subject: owner }))
-  .then(where(TimeLapsing._recordings({ owner, after }).is({ recordings })).then(respond({ recordings }))),
+  .then(respond({ page: TimelapsePage({ owner, after }) })),
 { validators: { input: historyInput } });
 
 const Timelapse = endpoint("/canvas/timelapse", ({ session, owner, index, after, found, updates }) => receive({ session, index, after })
@@ -102,4 +111,4 @@ export const canvasHttp = {
   },
 } as const;
 
-export const composition = { History, Stroke, Undo, Redo, Submit, Picture, Timelapses, Timelapse };
+export const composition = { History, Stroke, Undo, Redo, Submit, Picture, Timelapses, TimelapsePage, Timelapse };

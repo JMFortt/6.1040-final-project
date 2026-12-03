@@ -48,18 +48,19 @@ onBeforeUnmount(() => { disposed = true; });
 
 <template>
   <div class="share">
-    <button :disabled="saving || shared === undefined" :aria-pressed="!!shared" @click="toggle">{{ saving ? "Saving…" : shared ? "Unshare" : "Share to community" }}</button>
-    <p v-if="shared" class="note">Shared: other signed-in artists can watch this artwork's timelapse.</p>
-    <p v-if="error" class="error" role="alert">{{ error }}</p>
+    <button :disabled="saving || shared === undefined" :aria-pressed="!!shared" @click="toggle"><span class="sizer" aria-hidden="true">Share to community</span><span>{{ saving ? "Saving…" : shared ? "Unshare" : "Share to community" }}</span></button>
+    <p v-if="error" class="status"><span class="error" role="alert">{{ error }}</span></p>
   </div>
 </template>
 
 <style scoped>
-.share { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 16px; }
-button { font: inherit; font-size: 13px; cursor: pointer; border: 1px solid #465a3d; border-radius: 8px; background: white; color: #465a3d; padding: 8px 14px; min-height: 40px; }
+.share { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+button { display: inline-grid; place-items: center; font: inherit; font-size: 13px; cursor: pointer; border: 1px solid #465a3d; border-radius: 8px; background: white; color: #465a3d; padding: 8px 14px; min-height: 40px; white-space: nowrap; }
+button > span { grid-area: 1 / 1; }
+.sizer { visibility: hidden; }
 button[aria-pressed="false"] { background: #465a3d; color: white; }
 button:disabled { cursor: progress; opacity: 0.6; }
 button:focus-visible { outline: 2px solid #567b8a; outline-offset: 3px; }
-.note { margin: 0; font-size: 12px; color: #70776e; }
-.error { margin: 0; font-size: 12px; color: #88492d; }
+.status { margin: 0; font-size: 12px; }
+.error { color: #88492d; }
 </style>

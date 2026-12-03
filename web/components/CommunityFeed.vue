@@ -65,7 +65,7 @@ onBeforeUnmount(() => { disposed = true; });
       <button class="link" @click="emit('artists')">Find artists to follow</button>
     </div>
     <div class="tabs" role="tablist" aria-label="Feed">
-      <button role="tab" :aria-selected="tab === 'following'" :class="{ active: tab === 'following' }" @click="tab = 'following'">Following<span v-if="following.length" class="count">{{ following.length }}</span></button>
+      <button role="tab" :aria-selected="tab === 'following'" :class="{ active: tab === 'following' }" @click="tab = 'following'">Following<span class="count"><span class="count-sizer" aria-hidden="true">00</span><span v-if="following.length" class="count-value">{{ following.length }}</span></span></button>
       <button role="tab" :aria-selected="tab === 'discover'" :class="{ active: tab === 'discover' }" @click="tab = 'discover'">Discover</button>
     </div>
 
@@ -108,9 +108,12 @@ button { font: inherit; cursor: pointer; border: 1px solid #d5dcc7; border-radiu
 button:focus-visible { outline: 2px solid #567b8a; outline-offset: 3px; }
 .link { border: 0; background: none; padding: 0; min-height: 0; color: #465a3d; font-size: 13px; text-decoration: underline; text-underline-offset: 3px; }
 .tabs { display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid #dfe2d8; margin-bottom: 24px; }
-.tabs button { border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; padding: 10px 16px; color: #70776e; font-size: 14px; }
+.tabs button { border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; padding: 10px 16px; color: #70776e; font-size: 14px; white-space: nowrap; }
 .tabs button.active { color: #27372d; border-bottom-color: #465a3d; font-weight: 600; }
-.count { margin-left: 8px; font-size: 11px; background: #e9eddf; color: #465a3d; border-radius: 999px; padding: 2px 8px; }
+.count { display: inline-grid; margin-left: 8px; vertical-align: middle; font-size: 11px; font-weight: 600; line-height: 1; }
+.count > span { grid-area: 1 / 1; padding: 2px 8px; border-radius: 999px; font-variant-numeric: tabular-nums; }
+.count-sizer { visibility: hidden; }
+.count-value { background: #e9eddf; color: #465a3d; }
 .posts { list-style: none; margin: 0; padding: 0; display: grid; gap: 24px; }
 .welcome { padding: 28px; background: #fcfcf8; border: 1px solid #dfe2d8; border-radius: 16px; display: grid; gap: 18px; }
 .welcome h3 { font-size: 24px; }

@@ -63,6 +63,15 @@ export class CoverageTrackingConcept<Artist extends string, Fundamental extends 
     return {};
   }
 
+  /** The fundamental recorded for one practice. Empty when this artist never recorded that key. */
+  async _label({ artist, key }: { artist: Artist; key: string }) {
+    if (typeof key !== "string" || key.length === 0) return [];
+    await this.#ready();
+    const practice = await this.practices.findOne({ artist, key } as never);
+    const fundamental = practice?.fundamentals[0];
+    return fundamental ? [{ fundamental }] : [];
+  }
+
   async _coverage({ artist, fundamentals }: { artist: Artist; fundamentals: readonly Fundamental[] }) {
     const asked = distinct(fundamentals);
     if (asked.length === 0) return [];

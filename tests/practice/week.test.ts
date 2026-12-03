@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { easternDay, easternWeek } from "../../src/practice/week.ts";
+import { easternDay, easternWeek, easternWeekDeadline } from "../../src/practice/week.ts";
 
 const week = (iso: string) => easternWeek({ instant: new Date(iso) });
 const day = (iso: string) => easternDay({ instant: new Date(iso) });
@@ -26,6 +26,15 @@ describe("easternWeek", () => {
     const iso = "2026-11-25T17:00:00Z";
     expect(easternWeek({ instant: Date.parse(iso) })).toBe(week(iso));
     expect(easternWeek({ instant: iso })).toBe(week(iso));
+  });
+});
+
+describe("easternWeekDeadline", () => {
+  test("a week ends at the next Monday midnight, including across daylight saving time", () => {
+    expect(easternWeekDeadline({ instant: "2026-11-30T04:59:59Z" })).toBe(Date.parse("2026-11-30T05:00:00Z"));
+    expect(easternWeekDeadline({ instant: "2026-11-30T05:00:00Z" })).toBe(Date.parse("2026-12-07T05:00:00Z"));
+    expect(easternWeekDeadline({ instant: "2026-03-09T03:59:59Z" })).toBe(Date.parse("2026-03-09T04:00:00Z"));
+    expect(easternWeekDeadline({ instant: "2026-03-09T04:00:00Z" })).toBe(Date.parse("2026-03-16T04:00:00Z"));
   });
 });
 

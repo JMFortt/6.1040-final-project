@@ -60,6 +60,9 @@ record(artist: Artist, key: String, fundamentals: Set<Fundamental>) : returns ()
 ## Queries
 
 ```queries
+_label(artist: Artist, key: String) : optional (fundamental: Fundamental)
+  Returns the fundamental recorded for that practice, or no row when the artist has no practice with that key. A practice that exercised more than one fundamental returns the first in name order.
+
 _coverage(artist: Artist, fundamentals: Set<Fundamental>) : many (fundamental: Fundamental, count: Number)
   Returns one row for each given fundamental: the number of artist's practices that exercised it, or 0 when none did or the artist is unknown. Rows are ordered by ascending count, then by fundamental, so the least-practiced fundamentals come first.
 ```
