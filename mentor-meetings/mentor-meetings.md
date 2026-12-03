@@ -120,9 +120,9 @@ N/A
 
 ### Agenda: topics to be discussed with time allocated to each
 
-**3:15PM - 3:30PM**: Review of progress for P5
+**3:15PM - 3:30PM**: Review of progress for F5
 
-**3:30PM - 3:45PM**: Task brainstorming for P6
+**3:30PM - 3:45PM**: Task brainstorming for F6
 
 **3:45PM - 4:00PM**: How does the final demo work?
 
@@ -140,4 +140,4 @@ No current issues
 
 ### Plans & decisions (completed after): plans for next week and decisions made
 
-TODO
+No major changes, going to wrap up F5 and begin user study work for F6. Aiming to test all parts of our site for F6, need to choose tasks.
