@@ -1,26 +1,29 @@
-# 6.1040 Final Project
-## Aden A., Eric A., Julia F., Amina L.
+# 6.1040 Final Project (Aden A., Eric A., Julia F., Amina L.)
 
+## Assignment Deliverables
 - The team bios are available [here](team.md).
 
 - Class principles, the sync-engine stack, and notes on our design goals are in [agents/](agents/README.md).
 
 - The mentor meeting notes for the project are available [here](mentor-meetings/mentor-meetings.md).
 
-- Our problem framing deliverables are available [here](deliverables/F2/F2.md)
+- Our problem framing deliverables are available [here](deliverables/F2/F2.md).
 
-- Our concept design deliverables are available [here](deliverables/F3/main.md)
+- Our concept design deliverables are available [here](deliverables/F3/main.md).
 
-- Our alpha checkpoint deliverables are available [here](deliverables/F4/F4.md)
+- Our alpha checkpoint deliverables are available [here](deliverables/F4/F4.md).
 
 - Our alpha checkpoint demo video is available [here](https://www.youtube.com/watch?v=zkQu29Jh5wg).
 
-- Our beta checkpoint deliverables are available [here](deliverables/F5/F5.md)
-
-- Our user testing deliverables are available [here](deliverables/F6/F6.md)
+- Our beta checkpoint deliverables are available [here](deliverables/F5/F5.md).
 
 <!-- Screen recording: a video showing the current state of your app, with an audio narration explaining some key features. Link it in the README of your team repo. -->
-- Our beta checkpoint demo video is available [here](https://youtu.be/1u6FAb2FCrk)
+- Our beta checkpoint demo video is available [here](https://youtu.be/1u6FAb2FCrk).
+
+- Our user testing deliverables are available [here](deliverables/F6/F6.md).
+
+- Our final report and reflection deliverables are available [here](deliverables/F7/F7.md).
+
 
 <!-- Tests: your concept tests, with instructions for running them in the README of your team repo. -->
 ## Running and testing the app
