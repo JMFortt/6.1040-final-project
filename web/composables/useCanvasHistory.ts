@@ -252,27 +252,35 @@ export function useCanvasHistory(onReconcile: (strokes: Stroke[], mode?: "replac
     if (!error.value) await flush();
   }
 
-  async function submit(capture: () => Promise<string | null>): Promise<number | null> {
+  async function submit(capture: () => Promise<string>): Promise<number | null> {
     if (submitting.value || saving.value || loading.value || pending.value.length || blocked.value || (!saved.value && !submission.value)) return null;
     submitting.value = true;
     error.value = "";
     try {
       if (!submission.value) {
         const image = await capture();
-        if (!image) throw new Error("Could not save the finished artwork. Retry submission.");
+        // Matches the server's limit in src/drawing/picture.ts.
+        const megabytes = image.length * 3 / 4 / 1_048_576;
+        if (megabytes > 1.5) throw new Error(`This drawing's image is ${megabytes.toFixed(1)} MB, over the 1.5 MB limit, so it can't be saved.`);
         submission.value = { key: crypto.randomUUID(), sequence: sequence.value + 1, image };
       }
-      const result = await api.canvas.submit(submission.value);
+      let result: Awaited<ReturnType<typeof api.canvas.submit>>;
+      try { result = await api.canvas.submit(submission.value); } catch {
+        throw new Error("Could not reach the server, so the artwork wasn't saved. Check your connection, then retry.");
+      }
       if ("error" in result) {
         if (result.error === "CONFLICT") {
           submission.value = null;
           await load();
           throw new Error("The artwork changed in another tab. Review the current canvas before submitting again.");
         }
-        if (result.error === "INVALID_REQUEST") submission.value = null;
+        if (result.error === "INVALID_REQUEST") {
+          submission.value = null;
+          throw new Error("The server refused this artwork's image (it must be a WebP under 1.5 MB). Your drawing is still here.");
+        }
         throw new Error(result.error === "UNAUTHORIZED"
           ? "Your session ended. Sign in again in another tab, then retry submission."
-          : "Could not confirm submission. Your artwork is still here. Retry submission.");
+          : `The server couldn't save the artwork (${result.error}). Your drawing is still here. Retry submission.`);
       }
       start.value = result.sequence;
       sequence.value = result.sequence;

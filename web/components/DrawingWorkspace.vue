@@ -72,6 +72,8 @@ const overlay = ref<Prompt | null>(restoredSave ? "saved" : null);
 const thumbnail = ref(restoredSave?.thumbnail ?? "");
 const savedIndex = ref<number | null>(restoredSave?.index ?? null);
 const promptError = ref("");
+/** Why the last Save didn't happen, shown in the submission bar. */
+const saveMessage = ref("");
 let clockTimer: number | undefined;
 let arming = false;
 const canvas = ref<HTMLCanvasElement>();
@@ -252,7 +254,8 @@ function firefoxPressure(event: PointerEvent): number | undefined {
 /** A mouse reports 0.5 while its button is held. Anything else is real pressure, even if the tablet was labeled a mouse. */
 function pressureOf(sample: PointerEvent, source: PointerEvent): number {
   const reported = sample.pressure > 0 ? sample.pressure : source.pressure;
-  const pen = sample.pointerType === "pen" || sample.pointerType === "touch" || source.pointerType === "pen" || source.pointerType === "touch";
+  // Fingers report 0 or contact area rather than force, so they draw at full size like a mouse.
+  const pen = sample.pointerType === "pen" || source.pointerType === "pen";
   const flat = reported === 0 || reported === 0.5;
   const raw = rawPen && source.timeStamp - rawPen.at < 40 ? rawPen.pressure : undefined;
   const moz = firefoxPressure(sample) ?? firefoxPressure(source);
@@ -319,6 +322,7 @@ function startStroke(event: PointerEvent) {
       size: size.value, opacity: opacity.value / 100, points: [] },
   };
   drawing.value = true;
+  saveMessage.value = "";
   renderer!.begin(active.stroke);
   appendPoint(event);
   if (!startedAt.value) void armClock();
@@ -426,8 +430,18 @@ function saveBusy() {
     || submitting.value || saving.value || pending.value.length > 0 || blocked.value || (!saved.value && !submissionPending.value);
 }
 
+/** Why Save can't run right now, in words for the artist. Empty when the wait is only momentary. */
+function saveBlockedReason(): string {
+  if (blocked.value || rejectedKey.value) return error.value || "This canvas has a problem that needs fixing before it can be saved.";
+  if (pending.value.length > 0 || saving.value) return error.value || "Your last strokes are still saving. Try again in a moment.";
+  if (!saved.value && !submissionPending.value) return "Your canvas is empty. Draw something before saving.";
+  return "";
+}
+
 function askSave() {
-  if (committing.value || saveBusy() || overlay.value) return;
+  if (committing.value || overlay.value) return;
+  if (saveBusy()) { saveMessage.value = saveBlockedReason(); return; }
+  saveMessage.value = "";
   promptError.value = "";
   thumbnail.value = capturePreview();
   if (!submissionPending.value && remaining.value > EARLY_SAVE_MS) {
@@ -448,16 +462,26 @@ async function confirmEarly() {
 }
 
 async function commitSave() {
-  if (committing.value || saveBusy() || !renderer) return;
+  if (committing.value || !renderer) return;
+  if (saveBusy()) {
+    const reason = saveBlockedReason();
+    if (overlay.value === "early") promptError.value = reason;
+    else saveMessage.value = reason;
+    return;
+  }
   committing.value = true;
   promptError.value = "";
+  saveMessage.value = "";
   const preview = thumbnail.value || capturePreview();
   try {
     await finishPromise;
     const index = await storage.submit(() => renderer!.exportWebp());
     const owner = me.value?.username ?? "";
     if (index === null) {
-      if (!disposed && overlay.value === "early") promptError.value = error.value || "Could not save this artwork. Try again.";
+      if (disposed) return;
+      const reason = error.value || saveBlockedReason() || "Could not save this artwork. Try again.";
+      if (overlay.value === "early") promptError.value = reason;
+      else saveMessage.value = reason;
       return;
     }
     heldSave = { owner, index, thumbnail: preview };
@@ -1052,10 +1076,11 @@ onBeforeUnmount(() => {
       </div>
       </div>
       <div class="submission-bar">
-        <p>{{ locked ? "Time is up. Save this artwork, or discard it." : "Keep it up! You can discard or complete your drawing early." }}</p>
+        <p v-if="saveMessage" class="error" role="alert">{{ saveMessage }}</p>
+        <p v-else>{{ locked ? "Time is up. Save this artwork, or discard it." : "Keep it up! You can discard or complete your drawing early." }}</p>
         <div>
           <button type="button" :disabled="!practicing || discarding || drawing || finishing || submitting || saving || restoring || !!overlay" @click="askDiscard">Discard</button>
-          <button class="submit" type="button" :disabled="!practicing || !ready || !saved || pending.length > 0 || saving || submitting || committing || drawing || finishing || restoring || blocked || discarding || !!overlay" @click="submissionPending ? commitSave() : askSave()">{{ submitting || committing ? "Saving…" : submissionPending ? "Retry save" : "Save artwork" }}</button>
+          <button class="submit" type="button" :disabled="!practicing || !ready || submitting || committing || drawing || finishing || restoring || discarding || !!overlay" @click="submissionPending ? commitSave() : askSave()">{{ submitting || committing ? "Saving…" : submissionPending ? "Retry save" : "Save artwork" }}</button>
         </div>
       </div>
     </section>
@@ -1274,6 +1299,7 @@ input[type="color"]::-webkit-color-swatch { border: 0; border-radius: 3px; }
 .canvas-loading { position: absolute; inset: 0; display: grid; place-content: center; padding: 20px; background: #ffffffd9; color: var(--muted); text-align: center; }
 .submission-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 10.2px 24px; border-top: 1px solid #d5dcc7; background: #f5f6ef; }
 .submission-bar p { margin: 0; font-size: 11px; color: var(--muted); line-height: 1.5; }
+.submission-bar p.error { color: #8a3d3d; }
 .submission-bar > div { display: flex; flex-wrap: wrap; gap: 8px; }
 .submission-bar button { min-height: 37.4px; padding: 7.65px 12px; border: 1px solid #cbd2c1; border-radius: 7px; background: white; color: var(--ink); font-size: 11px; }
 .submission-bar .submit { background: var(--accent); color: white; border-color: var(--accent); }

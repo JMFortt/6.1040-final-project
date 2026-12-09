@@ -11,6 +11,15 @@ function surface(width = CANVAS_WIDTH, height = CANVAS_HEIGHT) {
   return canvas;
 }
 
+/** Base64 in chunks, since spreading a whole image into fromCharCode overflows the stack. */
+function toBase64(bytes: Uint8Array) {
+  let binary = "";
+  for (let index = 0; index < bytes.length; index += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(index, index + 0x8000));
+  }
+  return btoa(binary);
+}
+
 const tips = new Map<Tool, { pixels: ImageData; alpha: number }>();
 const colors = new Map<string, [number, number, number]>();
 const coloredTips = new Map<string, HTMLCanvasElement>();
@@ -370,26 +379,29 @@ export class StrokeRenderer {
     });
   }
 
-  /** The finished 1200×900 drawing as WebP, from the retained raster rather than the screen. */
-  exportWebp(): Promise<string | null> {
+  /** The finished 1200×900 drawing as WebP, from the retained raster rather than the screen.
+   * Rejects with a message for the person when no WebP can be produced. */
+  async exportWebp(): Promise<string> {
     const snapshot = surface();
     const ctx = snapshot.getContext("2d")!;
     ctx.fillStyle = "#ffffff";
     ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
     ctx.drawImage(this.base, 0, 0);
-    return new Promise((resolve) => {
-      snapshot.toBlob((blob) => {
-        if (!blob || blob.type !== "image/webp") { resolve(null); return; }
-        void blob.arrayBuffer().then((buffer) => {
-          const bytes = new Uint8Array(buffer);
-          let binary = "";
-          for (let index = 0; index < bytes.length; index += 0x8000) {
-            binary += String.fromCharCode(...bytes.subarray(index, index + 0x8000));
-          }
-          resolve(btoa(binary));
-        }).catch(() => resolve(null));
-      }, "image/webp", 0.92);
-    });
+    const blob = await new Promise<Blob | null>((resolve) => snapshot.toBlob(resolve, "image/webp", 0.92));
+    if (blob?.type === "image/webp") {
+      try { return toBase64(new Uint8Array(await blob.arrayBuffer())); } catch {
+        throw new Error("Your browser could not read the drawing's image. Try saving again.");
+      }
+    }
+    // Safari ignores the requested type and returns a PNG, so encode with libwebp in WebAssembly.
+    // Loaded only here, so browsers with a native WebP encoder never download it.
+    try {
+      const { encode } = await import("@jsquash/webp");
+      const encoded = await encode(ctx.getImageData(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT), { quality: 92 });
+      return toBase64(new Uint8Array(encoded));
+    } catch {
+      throw new Error("Your browser could not turn the drawing into a WebP image. Check your connection and try saving again.");
+    }
   }
 
   async restore(strokes: readonly Stroke[], options?: { quiet?: boolean }) {

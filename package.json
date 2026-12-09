@@ -3,6 +3,7 @@
   "type": "module",
   "packageManager": "bun@1.4.2",
   "dependencies": {
+    "@jsquash/webp": "^1.5.0",
     "@mit-sdg/sync-engine": "1.1.0",
     "@mit-sdg/sync-engine-http": "1.1.0",
     "easy-brush": "0.5.0",

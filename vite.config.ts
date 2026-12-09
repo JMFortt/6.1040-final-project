@@ -11,6 +11,8 @@ export default defineConfig({
   root: "web",
   envDir: process.cwd(),
   plugins: [vue()],
+  // Pre-bundling breaks the encoder's lookup of its .wasm file in dev.
+  optimizeDeps: { exclude: ["@jsquash/webp"] },
   server: {
     host: process.env.HOST ?? "127.0.0.1",
     port: Number(process.env.PORT ?? 8080),
